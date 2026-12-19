@@ -420,55 +420,88 @@ export const VisionQaTab: React.FC<VisionQaTabProps> = ({
                     );
                   })}
 
-                {/* Fused WBF / NMS Detection Boxes */}
+                {/* Fused WBF / NMS Detection Boxes with collision-free label tags */}
                 {showFused &&
-                  data.fused_boxes.map((box) => {
-                    const [x1, y1, x2, y2] = box.bbox;
-                    const isSelected = selectedBox?.id === box.id;
-                    const strokeColor = box.is_tp ? box.color : "#f43f5e";
-                    const tagY = y1 > 20 ? y1 - 16 : y2 + 2;
-                    const tagText = `${box.label.slice(0, 12)} ${(box.confidence * 100).toFixed(0)}%`;
-                    const tagW = Math.max(66, tagText.length * 5.6 + 10);
-                    const tagX = Math.min(x1, data.canvas_width - tagW - 4);
-                    return (
-                      <g
-                        key={box.id}
-                        className="det-box-group"
-                        onClick={() => setSelectedBox(box)}
-                      >
-                        <rect
-                          x={x1}
-                          y={y1}
-                          width={Math.max(4, x2 - x1)}
-                          height={Math.max(4, y2 - y1)}
-                          rx="3"
-                          fill={strokeColor}
-                          fillOpacity={isSelected ? 0.24 : 0.08}
-                          stroke={strokeColor}
-                          strokeWidth={isSelected ? 2.6 : 1.9}
-                        />
-                        <rect
-                          x={tagX}
-                          y={tagY}
-                          width={tagW}
-                          height="15"
-                          rx="3"
-                          fill="rgba(7,11,17,0.9)"
-                          stroke={strokeColor}
-                          strokeWidth="0.9"
-                        />
-                        <text
-                          x={tagX + 5}
-                          y={tagY + 10.5}
-                          fontSize="8.8"
-                          className="mono"
-                          fill="#f8fafc"
+                  (() => {
+                    const placedLabels: Array<[number, number, number, number]> = [];
+                    const overlapsAny = (r: [number, number, number, number]) =>
+                      placedLabels.some(
+                        (p) => !(r[2] + 2 < p[0] || r[0] > p[2] + 2 || r[3] + 2 < p[1] || r[1] > p[3] + 2)
+                      );
+
+                    return data.fused_boxes.map((box) => {
+                      const [x1, y1, x2, y2] = box.bbox;
+                      const isSelected = selectedBox?.id === box.id;
+                      const strokeColor = box.is_tp ? box.color : "#f43f5e";
+                      const shortName = box.label.split(" ")[0].slice(0, 8);
+                      const tagText = `${shortName} ${(box.confidence * 100).toFixed(0)}%`;
+                      const tagW = Math.max(52, tagText.length * 5.2 + 8);
+                      const tagH = 14;
+                      const tagX = Math.max(4, Math.min(x1, data.canvas_width - tagW - 4));
+
+                      const candidateYs = [
+                        y1 - tagH - 2,
+                        y2 + 3,
+                        y1 - tagH * 2 - 4,
+                        y2 + tagH + 5,
+                        y1 + 2,
+                      ].filter((cy) => cy >= 3 && cy + tagH <= data.canvas_height - 3);
+
+                      let tagY = candidateYs[0] ?? 4;
+                      for (const cy of candidateYs) {
+                        const rect: [number, number, number, number] = [tagX, cy, tagX + tagW, cy + tagH];
+                        if (!overlapsAny(rect)) {
+                          tagY = cy;
+                          break;
+                        }
+                      }
+                      placedLabels.push([tagX, tagY, tagX + tagW, tagY + tagH]);
+
+                      return (
+                        <g
+                          key={box.id}
+                          className="det-box-group"
+                          onClick={() => setSelectedBox(box)}
                         >
-                          {tagText}
-                        </text>
-                      </g>
-                    );
-                  })}
+                          <title>
+                            {`${box.label} (${box.sku_code}) — ${(box.confidence * 100).toFixed(1)}% · ${
+                              box.is_tp ? "TP" : "FP"
+                            }`}
+                          </title>
+                          <rect
+                            x={x1}
+                            y={y1}
+                            width={Math.max(4, x2 - x1)}
+                            height={Math.max(4, y2 - y1)}
+                            rx="3"
+                            fill={strokeColor}
+                            fillOpacity={isSelected ? 0.24 : 0.08}
+                            stroke={strokeColor}
+                            strokeWidth={isSelected ? 2.6 : 1.9}
+                          />
+                          <rect
+                            x={tagX}
+                            y={tagY}
+                            width={tagW}
+                            height={tagH}
+                            rx="3"
+                            fill="rgba(7,11,17,0.92)"
+                            stroke={strokeColor}
+                            strokeWidth="0.9"
+                          />
+                          <text
+                            x={tagX + 4}
+                            y={tagY + 10}
+                            fontSize="8.3"
+                            className="mono"
+                            fill="#f8fafc"
+                          >
+                            {tagText}
+                          </text>
+                        </g>
+                      );
+                    });
+                  })()}
               </svg>
             )}
           </div>
